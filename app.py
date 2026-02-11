@@ -5,6 +5,7 @@ Serves on 192.168.0.101:5000
 from flask import Flask, render_template, jsonify, request
 from tmdb import get_daily_movies, search_movies, filter_movies, get_genres
 from telegram_bot import publish_movie
+from archive import load_archive, archive_movie, remove_archived_movie, clear_archive
 import requests
 import logging
 
@@ -87,6 +88,28 @@ def api_movie_details_search(movie_id):
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route('/api/archive')
+def api_archive():
+    """API endpoint to get archived published movies"""
+    return jsonify(load_archive())
+
+
+@app.route('/api/archive/<int:movie_id>', methods=['DELETE'])
+def api_archive_delete(movie_id):
+    """API endpoint to delete one archived movie"""
+    deleted = remove_archived_movie(movie_id)
+    if deleted:
+        return jsonify({"success": True, "message": "تم حذف الفيلم من الأرشيف"})
+    return jsonify({"success": False, "error": "الفيلم غير موجود في الأرشيف"}), 404
+
+
+@app.route('/api/archive/clear', methods=['POST'])
+def api_archive_clear():
+    """API endpoint to clear archive"""
+    clear_archive()
+    return jsonify({"success": True, "message": "تم تفريغ الأرشيف"})
+
+
 @app.route('/api/movie/<int:movie_id>')
 def api_movie_details(movie_id):
     """API endpoint to get movie details"""
@@ -161,8 +184,10 @@ def api_publish():
             movie_title = movie.get("title", "بدون عنوان")
             logger.info(f'جاري نشر الفيلم: {movie_title}')
             publish_movie(movie)
+            archived_entry = archive_movie(movie)
+            logger.info(f"✅ تمت أرشفة الفيلم: {archived_entry.get('movie_id')}")
             logger.info(f'✅ تم نشر الفيلم بنجاح: {movie_title}')
-            return jsonify({"success": True, "message": f"تم نشر الفيلم '{movie_title}' بنجاح"})
+            return jsonify({"success": True, "message": f"تم نشر الفيلم '{movie_title}' بنجاح", "archived": archived_entry})
         except Exception as e:
             logger.error(f'خطأ في النشر: {str(e)}', exc_info=True)
             return jsonify({"success": False, "error": f"خطأ في النشر: {str(e)}"}), 500
